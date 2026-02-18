@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no"/>
+  <title>モモンガたんの夜の森ジャンプ</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #050510;
+      font-family: "Arial", sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    #ui {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      color: white;
+      font-size: 18px;
+      z-index: 10;
+      text-shadow: 0 0 8px rgba(255,255,255,0.3);
+    }
+
+    #hint {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255,255,255,0.8);
+      font-size: 14px;
+      z-index: 10;
+      text-shadow: 0 0 8px rgba(255,255,255,0.3);
+      text-align: center;
+      width: 90%;
+      line-height: 1.4;
+    }
+
+    #gameover {
+      position: absolute;
+      inset: 0;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      background: rgba(0,0,0,0.7);
+      color: white;
+      z-index: 20;
+      text-align: center;
+      padding: 20px;
+    }
+
+    #gameover h1 {
+      margin: 0;
+      font-size: 28px;
+      text-shadow: 0 0 10px rgba(255,255,255,0.3);
+    }
+
+    #gameover p {
+      margin: 12px 0;
+      font-size: 16px;
+      opacity: 0.9;
+    }
+
+    #retryBtn {
+      margin-top: 12px;
+      padding: 12px 20px;
+      font-size: 16px;
+      border: none;
+      border-radius: 14px;
+      background: #8b5cf6;
+      color: white;
+      box-shadow: 0 0 15px rgba(139,92,246,0.5);
+    }
+
+    #retryBtn:active {
+      transform: scale(0.97);
+    }
+
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">スコア: <span id="score">0</span></div>
+  <div id="hint">📱画面タップでジャンプ！空中でもう1回タップで2段ジャンプ！<br>👻影のおばけに当たったらゲームオーバー</div>
+
+  <div id="gameover">
+    <h1>👻 ゲームオーバー</h1>
+    <p>モモンガたんが捕まった…</p>
+    <p>スコア: <span id="finalScore">0</span></p>
+    <button id="retryBtn">もう一回！</button>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const scoreEl = document.getElementById("score");
+    const gameoverEl = document.getElementById("gameover");
+    const finalScoreEl = document.getElementById("finalScore");
+    const retryBtn = document.getElementById("retryBtn");
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // ゲーム設定
+    let gravity = 0.55;
+    let groundY = () => canvas.height * 0.78;
+
+    let gameSpeed = 4.2;
+    let score = 0;
+    let isGameOver = false;
+
+    // モモンガたん
+    const momonga = {
+      x: canvas.width * 0.18,
+      y: groundY(),
+      r: 22,
+      vy: 0,
+      jumpsLeft: 2
+    };
+
+    // おばけ（障害物）
+    let ghosts = [];
+    let spawnTimer = 0;
+
+    // 星とホタル
+    let stars = [];
+    let fireflies = [];
+
+    function initBackground() {
+      stars = [];
+      fireflies = [];
+
+      for (let i = 0; i < 60; i++) {
+        stars.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height * 0.5,
+          r: Math.random() * 2 + 0.5,
+          a: Math.random() * 0.7 + 0.3
+        });
+      }
+
+      for (let i = 0; i < 12; i++) {
+        fireflies.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height * 0.7,
+          r: Math.random() * 2 + 1,
+          t: Math.random() * 100,
+          speed: Math.random() * 0.5 + 0.2
+        });
+      }
+    }
+
+    initBackground();
+
+    function resetGame() {
+      score = 0;
+      gameSpeed = 4.2;
+      isGameOver = false;
+      ghosts = [];
+      spawnTimer = 0;
+
+      momonga.x = canvas.width * 0.18;
+      momonga.y = groundY();
+      momonga.vy = 0;
+      momonga.jumpsLeft = 2;
+
+      gameoverEl.style.display = "none";
+    }
+
+    function jump() {
+      if (isGameOver) return;
+
+      if (momonga.jumpsLeft > 0) {
+        momonga.vy = -11.5;
+        momonga.jumpsLeft--;
+      }
+    }
+
+    window.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      jump();
+    }, { passive: false });
+
+    window.addEventListener("mousedown", () => {
+      jump();
+    });
+
+    retryBtn.addEventListener("click", resetGame);
+
+    function spawnGhost() {
+      const size = Math.random() * 18 + 34;
+      ghosts.push({
+        x: canvas.width + size,
+        y: groundY() - size,
+        w: size,
+        h: size,
+        float: Math.random() * 10,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function drawBackground() {
+      // 夜のグラデーション
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#070720");
+      grad.addColorStop(1, "#020208");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 星
+      for (const s of stars) {
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${s.a})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 木の影（森っぽい）
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      for (let i = 0; i < 20; i++) {
+        let x = (i * canvas.width / 20) + ((score * 0.3) % (canvas.width / 20));
+        ctx.fillRect(x, canvas.height * 0.45, 18, canvas.height * 0.6);
+        ctx.beginPath();
+        ctx.arc(x + 9, canvas.height * 0.45, 45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 地面
+      ctx.fillStyle = "#0a0a14";
+      ctx.fillRect(0, groundY(), canvas.width, canvas.height - groundY());
+
+      // ホタル
+      for (const f of fireflies) {
+        f.t += f.speed;
+        let glow = (Math.sin(f.t * 0.05) + 1) / 2;
+
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(180,255,180,${0.15 + glow * 0.5})`;
+        ctx.arc(f.x, f.y, f.r + glow * 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        f.x -= gameSpeed * 0.2;
+        if (f.x < -10) {
+          f.x = canvas.width + Math.random() * 50;
+          f.y = Math.random() * canvas.height * 0.7;
+        }
+      }
+    }
+
+    function drawMomonga() {
+      // 体（ふわふわ）
+      ctx.beginPath();
+      ctx.fillStyle = "#f5f5ff";
+      ctx.arc(momonga.x, momonga.y, momonga.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 耳
+      ctx.beginPath();
+      ctx.fillStyle = "#eaeaff";
+      ctx.arc(momonga.x - 14, momonga.y - 16, 9, 0, Math.PI * 2);
+      ctx.arc(momonga.x + 14, momonga.y - 16, 9, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 目
+      ctx.beginPath();
+      ctx.fillStyle = "#111";
+      ctx.arc(momonga.x - 7, momonga.y - 3, 4, 0, Math.PI * 2);
+      ctx.arc(momonga.x + 7, momonga.y - 3, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ほっぺ
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255,150,180,0.6)";
+      ctx.arc(momonga.x - 12, momonga.y + 6, 5, 0, Math.PI * 2);
+      ctx.arc(momonga.x + 12, momonga.y + 6, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 口
+      ctx.beginPath();
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 2;
+      ctx.arc(momonga.x, momonga.y + 6, 6, 0, Math.PI);
+      ctx.stroke();
+
+      // 羽（飛膜っぽい）
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(220,220,255,0.6)";
+      ctx.ellipse(momonga.x - 20, momonga.y + 2, 18, 10, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(momonga.x + 20, momonga.y + 2, 18, 10, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawGhost(g) {
+      const yFloat = Math.sin((score * 0.05) + g.phase) * g.float;
+
+      // 影おばけ本体
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(0,0,0,0.75)";
+      ctx.ellipse(g.x, g.y + yFloat, g.w * 0.7, g.h * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 目（ちょい怖）
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.arc(g.x - 8, g.y - 5 + yFloat, 4, 0, Math.PI * 2);
+      ctx.arc(g.x + 8, g.y - 5 + yFloat, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 口
+      ctx.beginPath();
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = 2;
+      ctx.arc(g.x, g.y + 6 + yFloat, 10, 0, Math.PI);
+      ctx.stroke();
+    }
+
+    function update() {
+      if (isGameOver) return;
+
+      // スコア増加
+      score += 1;
+      scoreEl.textContent = Math.floor(score / 5);
+
+      // 速度上昇（ちょいずつ難しくなる）
+      gameSpeed += 0.0008;
+
+      // モモンガ物理
+      momonga.vy += gravity;
+      momonga.y += momonga.vy;
+
+      // 着地判定
+      if (momonga.y >= groundY()) {
+        momonga.y = groundY();
+        momonga.vy = 0;
+        momonga.jumpsLeft = 2;
+      }
+
+      // おばけ生成
+      spawnTimer++;
+      if (spawnTimer > 70 + Math.random() * 40) {
+        spawnGhost();
+        spawnTimer = 0;
+      }
+
+      // おばけ移動
+      for (const g of ghosts) {
+        g.x -= gameSpeed;
+      }
+
+      // 画面外削除
+      ghosts = ghosts.filter(g => g.x > -100);
+
+      // 当たり判定
+      for (const g of ghosts) {
+        const yFloat = Math.sin((score * 0.05) + g.phase) * g.float;
+
+        const dx = momonga.x - g.x;
+        const dy = momonga.y - (g.y + yFloat);
+
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < momonga.r + g.w * 0.55) {
+          gameOver();
+        }
+      }
+    }
+
+    function gameOver() {
+      isGameOver = true;
+      finalScoreEl.textContent = Math.floor(score / 5);
+      gameoverEl.style.display = "flex";
+    }
+
+    function loop() {
+      drawBackground();
+      update();
+
+      // おばけ描画
+      for (const g of ghosts) {
+        drawGhost(g);
+      }
+
+      // モモンガ描画
+      drawMomonga();
+
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
